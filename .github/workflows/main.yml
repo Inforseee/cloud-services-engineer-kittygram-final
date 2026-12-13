@@ -1,16 +1,32 @@
 name: Kittygram CI/CD
+
 on:
   push:
     branches: [ main ]
+
 jobs:
   tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:13
+        env:
+          POSTGRES_DB: kittygram
+          POSTGRES_USER: kittygram_user
+          POSTGRES_PASSWORD: kittygram_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v3
       - name: Set up Python
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.12'
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -19,6 +35,12 @@ jobs:
       - name: Lint with ruff
         run: ruff check backend/
       - name: Test Backend
+        env:
+          DB_NAME: kittygram
+          DB_USER: kittygram_user
+          DB_PASSWORD: kittygram_password
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
         run: |
           cd backend/
           python manage.py test
@@ -51,3 +73,9 @@ jobs:
           context: ./nginx
           push: true
           tags: ${{ secrets.DOCKER_USERNAME }}/kittygram_gateway:latest
+      - name: Send message to Telegram
+        uses: appleboy/telegram-action@master
+        with:
+          to: ${{ secrets.TELEGRAM_TO }}
+          token: ${{ secrets.TELEGRAM_TOKEN }}
+          message: "Проект Kittygram успешно собран и загружен на Docker Hub!"
